@@ -73,7 +73,7 @@ const authNotice=document.getElementById('companyAuthNotice'),signUpBtn=document
 let passwordRecoveryMode=false;
 function setCnpjState(message,valid=false){cnpjStatus.textContent=message;cnpjVerified=valid;companySubmit.disabled=!valid||!currentCompanySession;}
 function clearCompanyLookup(){['companyLegalName','companyTradeName','companyStreet','companyNumber','companyComplement','companyDistrict','companyCity','companyUf','companyCep'].forEach(id=>document.getElementById(id).value='');setCnpjState(currentCompanySession?'Informe o CNPJ para consultar a situação cadastral.':'Entre na sua conta para iniciar o cadastro.');}
-function syncCompanyAuth(session){currentCompanySession=session;const active=!!session;companyForm.querySelectorAll('input,button').forEach(el=>{if(el.id!=='companySubmit')el.disabled=!active;});signUpBtn.hidden=active;signInBtn.hidden=active;recoverBtn.hidden=active||passwordRecoveryMode;savePasswordBtn.hidden=!passwordRecoveryMode;signOutBtn.hidden=!active;authEmail.disabled=active;authPassword.disabled=active;authNotice.textContent=active?'Acesso autenticado: '+(session.user.email||'conta conectada')+'. Preencha os dados da empresa.':'Para cadastrar a empresa, crie seu acesso ou entre com seu e-mail e senha.';if(!active){cnpjRequest++;clearCompanyLookup();}else setCnpjState('Informe o CNPJ para consultar a situação cadastral.');}
+function syncCompanyAuth(session){currentCompanySession=session;const active=!!session;companyForm.querySelectorAll('input,button').forEach(el=>{if(el.id!=='companySubmit')el.disabled=!active;});signUpBtn.hidden=active;signInBtn.hidden=active;recoverBtn.hidden=active||passwordRecoveryMode;savePasswordBtn.hidden=!passwordRecoveryMode;signOutBtn.hidden=!active;authEmail.disabled=active;authPassword.disabled=active&&!passwordRecoveryMode;if(passwordRecoveryMode){authPassword.disabled=false;authNotice.textContent='Link de recuperação reconhecido. Digite sua nova senha e clique em Salvar nova senha.';}else{authNotice.textContent=active?'Acesso autenticado: '+(session.user.email||'conta conectada')+'. Preencha os dados da empresa.':'Para cadastrar a empresa, crie seu acesso ou entre com seu e-mail e senha.';}if(!active){cnpjRequest++;clearCompanyLookup();}else setCnpjState('Informe o CNPJ para consultar a situação cadastral.');}
 async function refreshCompanySession(){const {data}=await vesapSupabase.auth.getSession();syncCompanyAuth(data.session);}
 signUpBtn.onclick=async()=>{const email=authEmail.value.trim(),password=authPassword.value;if(!email||password.length<8){authNotice.textContent='Informe um e-mail válido e uma senha com pelo menos 8 caracteres.';return;}signUpBtn.disabled=true;const {data,error}=await vesapSupabase.auth.signUp({email,password});signUpBtn.disabled=false;if(error){authNotice.textContent=error.message;return;}if(data.session){syncCompanyAuth(data.session);authNotice.textContent='Acesso criado e autenticado. Agora conclua o cadastro da empresa.';}else{authNotice.textContent='Acesso criado. Confirme seu e-mail e depois volte para entrar na VESAP.';}};
 recoverBtn.onclick=async()=>{const email=authEmail.value.trim();if(!email){authNotice.textContent='Informe seu e-mail no campo E-mail de acesso para receber o link de recuperação.';authEmail.focus();return;}recoverBtn.disabled=true;const {error}=await vesapSupabase.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname+'#empresas'});recoverBtn.disabled=false;if(error){authNotice.textContent='Não foi possível enviar a recuperação: '+error.message;return;}authNotice.textContent='Enviamos um link de recuperação para '+email+'. Abra a mensagem mais recente e siga o link para voltar à VESAP.';};
@@ -91,7 +91,9 @@ document.getElementById('adminCompanies').addEventListener('click',async e=>{con
 proForm.onsubmit=e=>{e.preventDefault();alert('Cadastro demonstrativo recebido e aguardando aprovação.');e.target.reset()};renderJobs();renderPros();refreshCompanySession();
 
 function vesapPage(){
-  const page=(location.hash||'#inicio').replace('#','');
+  const hash=location.hash||'#inicio';
+  const authCallback=/(?:access_token|refresh_token|token_hash|type=recovery|error_description)=/i.test(hash)||/[?&]code=[^&]+/i.test(location.search);
+  const page=authCallback?'empresas':hash.replace('#','');
   const hero=document.querySelector('.hero');
   const sections=[...document.querySelectorAll('main>.section')];
   hero.hidden=page!=='inicio';
@@ -103,13 +105,13 @@ function vesapPage(){
   } else if(page==='empresas') document.getElementById('empresas').hidden=false;
   else if(page==='como') document.getElementById('como').hidden=false;
   else if(page==='admin'){document.getElementById('admin').hidden=false;loadAdminCompanies();}
-  else if(page!=='inicio') { location.hash='#inicio'; return; }
+  else if(page!=='inicio'&&!authCallback) { location.hash='#inicio'; return; }
   document.querySelectorAll('nav a').forEach(a=>{
     const active=(a.getAttribute('href')==='#'+page)||(page==='cadastro-prof'&&a.getAttribute('href')==='#profissionais');
     a.classList.toggle('active',active);
     a.setAttribute('aria-current',active?'page':'false');
   });
-  window.scrollTo({top:0,behavior:'instant'});
+  if(!authCallback) window.scrollTo({top:0,behavior:'instant'});
 }
 document.querySelectorAll('nav a, .hero .actions a').forEach(a=>{
   a.addEventListener('click',e=>{
